@@ -120,7 +120,7 @@ export const ResultsPanel = forwardRef<FlatList<Itinerary>, ResultsPanelProps>(f
   }, [paging, reduceMotion, dim]);
   const { request } = p.state;
   const listDate = shown.request.date;
-  // A picked country, state or city is titled by its name: "United States → Madrid" (round 224).
+  // A picked country or city is titled by its name: "United States → Madrid" (round 224).
   const fromName = request.originGroup?.name ?? request.origin;
   const toName = request.destinationGroup?.name ?? request.destination;
   const placeTitle = !!(request.originGroup || request.destinationGroup);
@@ -828,7 +828,7 @@ function PagerMarks({ count, index, onPick }: { count: number; index: number; on
  */
 export function areaLines(request: SearchRequest): string[] {
   const line = (code: string, on: boolean | undefined, lead: string, group?: PlaceRef) => {
-    // A picked country, state or city (round 224): "Leaving from anywhere in Spain (MAD, BCN)".
+    // A picked country or city (round 224): "Leaving from anywhere in Spain (MAD, BCN)".
     if (group) return `${lead} anywhere in ${inPlace(group.name)} (${placeCodes(group.airports)})`;
     const area = on ? areaFor(code) : null;
     if (!area) return null;

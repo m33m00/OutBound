@@ -1,4 +1,4 @@
-/** Round 224: browse From and To by country, state and city, and pick a whole place. */
+/** Rounds 224 and 225: browse From and To by country and city (no states since 225), and pick a whole place. */
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
@@ -10,7 +10,7 @@ import { AirportPicker } from '../AirportPicker';
 
 const text = (n: { props: { children?: unknown } }) => [n.props.children].flat().join('');
 
-describe('AirportPicker places (round 224)', () => {
+describe('AirportPicker places (rounds 224 and 225)', () => {
   let r: ReactTestRenderer | undefined;
   beforeEach(() => resetRecentAirportsForTests());
   afterEach(() => act(() => r?.unmount()));
@@ -46,33 +46,30 @@ describe('AirportPicker places (round 224)', () => {
       'Spain',
       'United Kingdom',
     ]);
-    expect(labels('place-row')[4]).toBe('Spain, BCN, MAD');
+    expect(labels('place-row')[4]).toBe('Spain, 2 airports');
+    // Each country shows its flag (round 225).
+    expect(r!.root.findAll((n) => n.props?.testID === 'place-flag' && (n.type as unknown) === 'Text')).toHaveLength(6);
   });
 
-  it('opens a country to its states, a state to its cities, with All of at the top and a way back', () => {
+  it('opens a country onto its cities and airports on one page, with Anywhere at the top and a way back (round 225)', () => {
     const { onPick, onPickGroup } = mount();
     press('place-row', 'United States');
     expect(headers()).toEqual(['To', 'UNITED STATES']);
-    expect(labels('place-all')[0]).toMatch(/^All of the United States, \d+ airports$/);
-    press('place-row', 'Texas');
-    expect(headers()).toEqual(['To', 'TEXAS']);
-    expect(labels('place-back')).toEqual(['Back to United States']);
-    expect(labels('place-all')).toEqual(['All of Texas, AUS, DAL, DFW, HOU, IAH']);
-    // A city with one airport is that airport; Dallas opens to its two.
-    expect(labels('airport-row').map((l) => l.slice(0, 3))).toEqual(['AUS']);
-    press('place-row', 'Dallas');
-    expect(labels('airport-row').map((l) => l.slice(0, 3))).toEqual(['DAL', 'DFW']);
-    press('place-back', 'Back to Texas');
-    press('place-all', 'All of Texas');
-    expect(onPickGroup).toHaveBeenCalledWith({
-      key: 'region:US-TX',
-      name: 'Texas',
-      airports: ['AUS', 'DAL', 'DFW', 'HOU', 'IAH'],
-    });
+    expect(labels('place-back')).toEqual(['Back to All airports']);
+    const groups = labels('place-all');
+    expect(groups[0]).toMatch(/^Anywhere in the United States, \d+ airports$/);
+    // No states: Dallas sits right on the country's page, its airports under it.
+    expect(groups).toContain('All Dallas airports, DAL, DFW');
+    expect(groups.some((g) => g.startsWith('All of Texas') || g.startsWith('Texas'))).toBe(false);
+    const codes = labels('airport-row').map((l) => l.slice(0, 3));
+    expect(codes.indexOf('DFW')).toBe(codes.indexOf('DAL') + 1);
+    expect(codes).toContain('AUS');
+    press('place-all', 'All Dallas airports');
+    expect(onPickGroup).toHaveBeenCalledWith({ key: 'city:US-Dallas', name: 'Dallas', airports: ['DAL', 'DFW'] });
     expect(onPick).not.toHaveBeenCalled();
   });
 
-  it('a state with one airport picks it straight away, and is remembered like any airport', async () => {
+  it('an airport on a country page picks it, and is remembered like any airport', async () => {
     let recent: readonly string[] = [];
     function Peek() {
       recent = useRecentAirports();
@@ -89,8 +86,8 @@ describe('AirportPicker places (round 224)', () => {
     });
     press('place-row', 'United States');
     await act(async () => {
-      byTest('place-row')
-        .find((n) => (n.props.accessibilityLabel as string).startsWith('Arizona'))!
+      byTest('airport-row')
+        .find((n) => (n.props.accessibilityLabel as string).startsWith('PHX'))!
         .props.onPress();
     });
     expect(onPick).toHaveBeenCalledWith('PHX');
@@ -100,15 +97,15 @@ describe('AirportPicker places (round 224)', () => {
   it('finds places as you type, then the airports in them', () => {
     const { onPickGroup } = mount();
     const input = r!.root.find((n) => n.props.accessibilityLabel === 'Search airports' && n.props.onChangeText);
-    expect(input.props.placeholder).toBe('Airport, city, state or country');
+    expect(input.props.placeholder).toBe('Airport, city or country');
     act(() => input.props.onChangeText('Spain'));
-    expect(labels('place-row')).toEqual(['Spain, BCN, MAD']);
+    expect(labels('place-row')).toEqual(['Spain, 2 airports']);
     expect(labels('airport-row').map((l) => l.slice(0, 3))).toEqual(['BCN', 'MAD']);
     // Return still picks an airport, never a whole place.
     expect(input.props.returnKeyType).toBe('go');
     press('place-row', 'Spain');
     expect(headers()).toEqual(['To', 'SPAIN']);
-    press('place-all', 'All of Spain');
+    press('place-all', 'Anywhere in Spain');
     expect(onPickGroup).toHaveBeenCalledWith(expect.objectContaining({ key: 'country:ES', name: 'Spain' }));
   });
 
@@ -123,20 +120,17 @@ describe('AirportPicker places (round 224)', () => {
         <AirportPicker
           visible
           title="To"
-          currentGroup="city:US-TX-Dallas"
+          currentGroup="city:US-Dallas"
           onPick={jest.fn()}
           onPickGroup={jest.fn()}
           onClose={jest.fn()}
         />,
       ),
     );
-    expect(headers()).toEqual(['To', 'TEXAS']);
-    act(() =>
-      byTest('place-row')
-        .find((n) => n.props.accessibilityLabel.startsWith('Dallas'))!
-        .props.onPress(),
-    );
-    expect(byTest('place-all')[0].props.accessibilityState).toEqual({ selected: true });
+    expect(headers()).toEqual(['To', 'UNITED STATES']);
+    const dallas = byTest('place-all').find((n) => n.props.accessibilityLabel.startsWith('All Dallas'))!;
+    expect(dallas.props.accessibilityState).toEqual({ selected: true });
+    expect(byTest('place-all')[0].props.accessibilityState).toEqual({ selected: false });
   });
 
   it('without places, the picker is airports only, as before', () => {

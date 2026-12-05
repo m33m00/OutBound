@@ -4,16 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { placeLabel, type Airport, type PlaceRef } from '@/engine';
 import { matchAirports, pickerSections, SEARCH_AIRPORTS } from '@/search/airports';
-import {
-  findPlace,
-  inPlace,
-  matchPlaces,
-  placeCodes,
-  placeRef,
-  placeTree,
-  type PlaceKind,
-  type PlaceNode,
-} from '@/search/places';
+import { findPlace, flagOf, inPlace, matchPlaces, placeCodes, placeRef, placeTree, type PlaceNode } from '@/search/places';
 import { rememberAirport, useRecentAirports } from '@/search/recentAirports';
 import { fonts, minTapTarget, radius, spacing, textStyles, useColors } from '@/theme';
 
@@ -36,18 +27,21 @@ export interface AirportPickerProps {
   /** Airports not offered at all: the other end's area (round 138, John). */
   exclude?: readonly string[];
   /**
-   * A whole country, state or city picked (round 224). Without it the picker offers airports only.
+   * A whole country or city picked (round 224; no states since round 225). Without it the picker offers airports only.
    */
   onPickGroup?: (group: PlaceRef) => void;
   /** The place picked now, checked on its "All of" row. */
   currentGroup?: string | null;
 }
 
-/** One row of the list: an airport, a place to open, a place's "All of" pick, or the way back up. */
+/**
+ * One row of the list: an airport, a country to open, a whole place to pick ("Anywhere in Spain", "All Dallas
+ * airports"), or the way back up.
+ */
 type Row =
   | { kind: 'airport'; airport: Airport; tag?: string }
-  | { kind: 'place'; place: PlaceNode }
-  | { kind: 'all'; place: PlaceNode }
+  | { kind: 'country'; place: PlaceNode }
+  | { kind: 'group'; place: PlaceNode }
   | { kind: 'back'; to: string | null; label: string };
 
 interface Section {
@@ -55,7 +49,10 @@ interface Section {
   data: Row[];
 }
 
-const KIND_ICON: Record<PlaceKind, 'globe' | 'map' | 'building.2'> = { country: 'globe', region: 'map', city: 'building.2' };
+const airportCount = (n: number) => `${n} airport${n === 1 ? '' : 's'}`;
+
+/** What a whole-place row says: "Anywhere in the United States", "All Dallas airports". */
+const groupTitle = (p: PlaceNode) => (p.kind === 'country' ? `Anywhere in ${inPlace(p.name)}` : `All ${p.name} airports`);
 
 export function AirportPicker({
   visible,
@@ -75,16 +72,18 @@ export function AirportPicker({
   // Hold a row for its airport summary (round 174); the sheet lives inside this modal so it can open over it.
   const [info, setInfo] = useState<string | null>(null);
   const recent = useRecentAirports();
-  // Countries, states and cities (round 224), from the airports this end can use.
+  // Countries and cities (round 224, states gone in 225), from the airports this end can use.
   const offered = useMemo(
     () => (exclude?.length ? SEARCH_AIRPORTS.filter((a) => !exclude.includes(a.code)) : SEARCH_AIRPORTS),
     [exclude],
   );
   const tree = useMemo(() => (onPickGroup ? placeTree(offered) : []), [onPickGroup, offered]);
-  // Which place is open; null is the top. Opens where the picked place sits, so its check shows.
+  // Which country is open; null is the top. Opens on the picked place's country, so its check shows.
   const [at, setAt] = useState<string | null>(null);
   useEffect(() => {
-    if (visible) setAt(findPlace(tree, currentGroup)?.parent ?? null);
+    const picked = findPlace(tree, currentGroup);
+    if (visible)
+      setAt(picked ? (picked.kind === 'country' ? (picked.airports.length > 1 ? picked.key : null) : picked.parent) : null);
     // Only when the sheet opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
@@ -95,7 +94,7 @@ export function AirportPicker({
       items.map((i) => ({ kind: 'airport', airport: i.airport, ...(i.tag ? { tag: i.tag } : {}) }));
     const typed = query.trim();
     if (typed) {
-      // Places first ("Spain"), then the airports, those in a matching place included.
+      // Places first ("Spain", "Dallas"), then the airports, those in a matching place included.
       const places = matchPlaces(tree, typed);
       const inPlaces = new Set(places.flatMap((p) => p.airports));
       const matched = matchAirports(typed, offered);
@@ -104,32 +103,33 @@ export function AirportPicker({
         {
           title: null,
           data: [
-            ...places.map((place): Row => ({ kind: 'place', place })),
+            ...places.map((place): Row => ({ kind: place.kind === 'country' ? 'country' : 'group', place })),
             ...airportRows([...matched, ...more].map((airport) => ({ airport }))),
           ],
         },
       ];
     }
     if (open) {
-      const up = findPlace(tree, open.parent);
+      // One country: "Anywhere in Spain", then its cities A to Z. A city with more than one airport gets an "All
+      // Dallas airports" row with its airports right under it, so every choice shows on one page (round 225).
+      const rows: Row[] = [{ kind: 'group', place: open }];
+      for (const ch of open.children) {
+        if ('airport' in ch) rows.push({ kind: 'airport', airport: ch.airport });
+        else {
+          rows.push({ kind: 'group', place: ch.place });
+          for (const k of ch.place.children) if ('airport' in k) rows.push({ kind: 'airport', airport: k.airport });
+        }
+      }
       return [
-        { title: null, data: [{ kind: 'back', to: open.parent, label: up?.name ?? 'All airports' }] },
-        {
-          title: open.name,
-          data: [
-            { kind: 'all', place: open },
-            ...open.children.map(
-              (ch): Row => ('place' in ch ? { kind: 'place', place: ch.place } : { kind: 'airport', airport: ch.airport }),
-            ),
-          ],
-        },
+        { title: null, data: [{ kind: 'back', to: null, label: 'All airports' }] },
+        { title: open.name, data: rows },
       ];
     }
     const plain = pickerSections('', { nearest, homes, recent, exclude });
     // With places on, "All airports" lists countries to open (round 224).
     return plain.map((sec) =>
       sec.title === 'All airports' && tree.length
-        ? { title: sec.title, data: tree.map((place): Row => ({ kind: 'place', place })) }
+        ? { title: sec.title, data: tree.map((place): Row => ({ kind: 'country', place })) }
         : { title: sec.title, data: airportRows(sec.data) },
     );
   }, [query, tree, offered, open, nearest, homes, recent, exclude]);
@@ -186,39 +186,75 @@ export function AirportPicker({
     </Pressable>
   );
 
-  // A country, state or city: opens to what's inside. "All of Texas" picks the whole place instead (round 224).
-  // A place with one airport in it is that airport, so its row picks it straight away.
-  const renderPlace = (item: Extract<Row, { kind: 'place' | 'all' }>, index: number) => {
-    const { place } = item;
-    const all = item.kind === 'all';
-    const single = !all && place.airports.length === 1;
-    const lone = single ? offered.find((a) => a.code === place.airports[0]) : undefined;
-    const on = all && place.key === currentGroup;
-    const titleText = all ? `All of ${inPlace(place.name)}` : place.name;
-    const sub = lone ? (lone.airportName ?? lone.name) : placeCodes(place.airports, all ? 6 : 4);
-    const press = all ? () => pickGroup(place) : lone ? () => pick(lone.code) : () => go(place.key);
+  const check = (
+    <Icon
+      name="checkmark"
+      size={16}
+      weight="semibold"
+      tintColor={c.accent}
+      fallback={<Text style={[textStyles.bodyStrong, { color: c.accent }]}>✓</Text>}
+    />
+  );
+
+  // A country (round 225): its flag, its name on one line, and how many airports, then a chevron to open it.
+  // A country with one airport is that airport, so its row picks it straight away.
+  const renderCountry = (place: PlaceNode, index: number) => {
+    const lone = place.airports.length === 1 ? offered.find((a) => a.code === place.airports[0]) : undefined;
+    const flag = flagOf(place.country);
     return (
       <Pressable
-        onPress={press}
+        onPress={lone ? () => pick(lone.code) : () => go(place.key)}
         accessibilityRole="button"
-        accessibilityState={all ? { selected: on } : undefined}
-        accessibilityLabel={`${titleText}, ${sub}`}
-        accessibilityHint={all || lone ? undefined : 'Shows what is in it'}
-        testID={all ? 'place-all' : 'place-row'}
+        accessibilityLabel={`${place.name}, ${lone ? lone.code : airportCount(place.airports.length)}`}
+        accessibilityHint={lone ? undefined : 'Shows its cities and airports'}
+        testID="place-row"
         style={({ pressed }) => [styles.item, pressed && { backgroundColor: c.surface2 }]}>
         {index === 0 ? null : <View style={[styles.sep, { backgroundColor: c.line }]} />}
         <View style={styles.codeSlot}>
-          {lone ? (
-            <Text style={[styles.code, { color: c.accent }]} maxFontSizeMultiplier={1.4} testID="airport-code">
-              {lone.code}
-            </Text>
-          ) : all ? (
-            <Text style={[styles.code, { color: c.accent }]} maxFontSizeMultiplier={1.4}>
-              ALL
+          {flag ? (
+            <Text style={styles.flag} maxFontSizeMultiplier={1.4} testID="place-flag">
+              {flag}
             </Text>
           ) : (
-            <Icon name={KIND_ICON[place.kind]} size={18} tintColor={c.accent} fallback={null} />
+            <Icon name="globe" size={18} tintColor={c.accent} fallback={null} />
           )}
+        </View>
+        <Text style={[textStyles.bodyStrong, styles.name, { color: c.text }]} numberOfLines={1}>
+          {place.name}
+        </Text>
+        {lone ? (
+          <Text style={[styles.code, styles.trail, { color: c.accent }]} maxFontSizeMultiplier={1.4} testID="airport-code">
+            {lone.code}
+          </Text>
+        ) : (
+          <>
+            <Text style={[textStyles.small, { color: c.muted }]} numberOfLines={1} testID="place-codes">
+              {airportCount(place.airports.length)}
+            </Text>
+            <Icon name="chevron.right" size={14} tintColor={c.faint} fallback={null} />
+          </>
+        )}
+      </Pressable>
+    );
+  };
+
+  // A whole place to pick: "Anywhere in Spain" or "All Dallas airports" (round 225), a pin where an airport has
+  // its code and the codes under it, checked when it's the pick.
+  const renderGroup = (place: PlaceNode, index: number) => {
+    const on = place.key === currentGroup;
+    const titleText = groupTitle(place);
+    const sub = placeCodes(place.airports, 6);
+    return (
+      <Pressable
+        onPress={() => pickGroup(place)}
+        accessibilityRole="button"
+        accessibilityState={{ selected: on }}
+        accessibilityLabel={`${titleText}, ${sub}`}
+        testID="place-all"
+        style={({ pressed }) => [styles.item, pressed && { backgroundColor: c.surface2 }]}>
+        {index === 0 ? null : <View style={[styles.sep, { backgroundColor: c.line }]} />}
+        <View style={styles.codeSlot}>
+          <Icon name="mappin.and.ellipse" size={18} tintColor={c.accent} fallback={null} />
         </View>
         <View style={styles.name}>
           <Text style={[textStyles.bodyStrong, { color: c.text }]} numberOfLines={1}>
@@ -228,17 +264,7 @@ export function AirportPicker({
             {sub}
           </Text>
         </View>
-        {on ? (
-          <Icon
-            name="checkmark"
-            size={16}
-            weight="semibold"
-            tintColor={c.accent}
-            fallback={<Text style={[textStyles.bodyStrong, { color: c.accent }]}>✓</Text>}
-          />
-        ) : all || lone ? null : (
-          <Icon name="chevron.right" size={14} tintColor={c.faint} fallback={null} />
-        )}
+        {on ? check : null}
       </Pressable>
     );
   };
@@ -247,7 +273,8 @@ export function AirportPicker({
   // hairlines between that start at the airport's name.
   const renderItem = ({ item, index }: { item: Row; index: number }) => {
     if (item.kind === 'back') return renderBack(item);
-    if (item.kind !== 'airport') return renderPlace(item, index);
+    if (item.kind === 'country') return renderCountry(item.place, index);
+    if (item.kind === 'group') return renderGroup(item.place, index);
     const { airport, tag } = item;
     const on = airport.code === current;
     const first = index === 0;
@@ -320,7 +347,7 @@ export function AirportPicker({
           <TextInput
             value={query}
             onChangeText={setQuery}
-            placeholder={onPickGroup ? 'Airport, city, state or country' : 'Airport code or city'}
+            placeholder={onPickGroup ? 'Airport, city or country' : 'Airport code or city'}
             placeholderTextColor={c.faint}
             autoFocus
             autoCapitalize="characters"
@@ -344,7 +371,7 @@ export function AirportPicker({
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           stickySectionHeadersEnabled={false}
-          // A level of places is short; draw it all at once so a state far down is there to tap.
+          // A country's page is short; draw it all at once so a city far down is there to tap.
           initialNumToRender={32}
           renderItem={renderItem}
           renderSectionHeader={({ section }) =>
@@ -412,6 +439,8 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   code: { width: CODE_WIDTH, fontFamily: fonts.mono, fontSize: 15, lineHeight: 20, letterSpacing: 0.4 },
+  trail: { width: undefined },
+  flag: { fontSize: 22, lineHeight: 26 },
   name: { flex: 1, gap: 1 },
   tag: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 },
   tagText: { fontFamily: fonts.bodySemiBold },

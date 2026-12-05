@@ -266,3 +266,4 @@ Each item names its owner. One item per work session. spec-keeper runs a pre-fli
 | 260 | Landmark sketches off the tickets; grain and warmer stub stay (round 222) | Done |
 | 261 | One plane and trail loader everywhere something loads (round 223) | Done |
 | 262 | From and To by country, state and city, with a gentle curved preview of the lines (round 224) | Done |
+| 263 | Map route lines gently curved everywhere; From and To pickers go country then city, no states, with flags and one page per country (round 225) | Done |

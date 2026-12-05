@@ -155,7 +155,7 @@ export interface SearchRequest {
 
 /** A picked country, state or city: what it's called and the airports in it. */
 export interface PlaceRef {
-  /** Stable id, e.g. "region:US-TX". */
+  /** Stable id, e.g. "country:ES" or "city:US-Dallas". */
   key: string;
   /** As people say it: "Texas", "Spain", "Dallas". */
   name: string;

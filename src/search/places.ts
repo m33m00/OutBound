@@ -1,13 +1,12 @@
 /**
- * Countries, states and cities for the airport picker (round 224, John: "Can you great a hierarchy/grouping
+ * Countries and cities for the airport picker (round 224, John: "Can you great a hierarchy/grouping
  * depending on what country you want to depart out of, what state you want to depart out of, and what city you
  * want to depart of and include those options of airports in the search? Sometimes we don't even know what
  * options exist when we want to go to an international destination").
  *
- * The tree is built from whatever airports the picker offers, so it never shows an empty place:
- * country, then state (the US and Canada only, where people think in states and provinces), then city,
- * then airports. A level with only one place in it is skipped (Illinois goes straight to O'Hare and Midway),
- * and a place with one airport is that airport.
+ * The tree is built from whatever airports the picker offers, so it never shows an empty place: country, then
+ * city, then airports. No states (round 225, John: "we don't need US states. Just country and city level").
+ * A level with only one place in it is skipped, and a place with one airport is that airport.
  */
 import { geoInterpolate } from 'd3-geo';
 
@@ -15,13 +14,15 @@ import { AIRPORTS, type Airport, type PlaceRef } from '@/engine';
 
 import { plainWords, startsAWord } from './airports';
 
-export type PlaceKind = 'country' | 'region' | 'city';
+export type PlaceKind = 'country' | 'city';
 
 export interface PlaceNode {
   key: string;
   kind: PlaceKind;
-  /** "United States", "Texas", "Dallas". */
+  /** "United States", "Dallas". */
   name: string;
+  /** The country it's in, as an ISO code ("US"): its flag. */
+  country: string;
   /** Every airport inside, A to Z. */
   airports: string[];
   /** What's one level down: smaller places, or the airports themselves. */
@@ -82,75 +83,6 @@ export const COUNTRY_NAMES: Readonly<Record<string, string>> = {
   PR: 'Puerto Rico',
 };
 
-/** States and provinces, for the countries that get a state level. */
-const REGION_NAMES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  US: {
-    AL: 'Alabama',
-    AK: 'Alaska',
-    AZ: 'Arizona',
-    AR: 'Arkansas',
-    CA: 'California',
-    CO: 'Colorado',
-    CT: 'Connecticut',
-    DE: 'Delaware',
-    DC: 'Washington, D.C.',
-    FL: 'Florida',
-    GA: 'Georgia',
-    HI: 'Hawaii',
-    ID: 'Idaho',
-    IL: 'Illinois',
-    IN: 'Indiana',
-    IA: 'Iowa',
-    KS: 'Kansas',
-    KY: 'Kentucky',
-    LA: 'Louisiana',
-    ME: 'Maine',
-    MD: 'Maryland',
-    MA: 'Massachusetts',
-    MI: 'Michigan',
-    MN: 'Minnesota',
-    MS: 'Mississippi',
-    MO: 'Missouri',
-    MT: 'Montana',
-    NE: 'Nebraska',
-    NV: 'Nevada',
-    NH: 'New Hampshire',
-    NJ: 'New Jersey',
-    NM: 'New Mexico',
-    NY: 'New York',
-    NC: 'North Carolina',
-    ND: 'North Dakota',
-    OH: 'Ohio',
-    OK: 'Oklahoma',
-    OR: 'Oregon',
-    PA: 'Pennsylvania',
-    RI: 'Rhode Island',
-    SC: 'South Carolina',
-    SD: 'South Dakota',
-    TN: 'Tennessee',
-    TX: 'Texas',
-    UT: 'Utah',
-    VT: 'Vermont',
-    VA: 'Virginia',
-    WA: 'Washington',
-    WV: 'West Virginia',
-    WI: 'Wisconsin',
-    WY: 'Wyoming',
-  },
-  CA: {
-    AB: 'Alberta',
-    BC: 'British Columbia',
-    MB: 'Manitoba',
-    NB: 'New Brunswick',
-    NL: 'Newfoundland and Labrador',
-    NS: 'Nova Scotia',
-    ON: 'Ontario',
-    PE: 'Prince Edward Island',
-    QC: 'Quebec',
-    SK: 'Saskatchewan',
-  },
-};
-
 export const countryName = (code: string): string => COUNTRY_NAMES[code] ?? code;
 
 const WITH_THE = new Set([
@@ -169,14 +101,21 @@ export const inPlace = (name: string): string => (WITH_THE.has(name) ? `the ${na
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
 const childName = (c: PlaceChild) => ('place' in c ? c.place.name : (c.airport.city ?? c.airport.name));
 
-function node(key: string, kind: PlaceKind, name: string, parent: string | null, children: PlaceChild[]): PlaceNode {
+function node(
+  key: string,
+  kind: PlaceKind,
+  name: string,
+  country: string,
+  parent: string | null,
+  children: PlaceChild[],
+): PlaceNode {
   // A level with one place in it says nothing: show what's inside that place instead.
   let kids = children;
   while (kids.length === 1 && 'place' in kids[0]) kids = kids[0].place.children;
   kids = [...kids].sort((a, b) => childName(a).localeCompare(childName(b)) || codeOf(a).localeCompare(codeOf(b)));
   for (const k of kids) if ('place' in k) k.place.parent = key;
   const airports = kids.flatMap((k) => ('place' in k ? k.place.airports : [k.airport.code])).sort();
-  return { key, kind, name, airports, children: kids, parent };
+  return { key, kind, name, country, airports, children: kids, parent };
 }
 
 const codeOf = (c: PlaceChild) => ('place' in c ? c.place.key : c.airport.code);
@@ -191,14 +130,10 @@ function groupBy<T>(items: readonly T[], keyOf: (t: T) => string): Map<string, T
 }
 
 /** One city's airports: a place when it has two or more, else just the airport. */
-function cityChild(prefix: string, city: string, airports: Airport[], parent: string): PlaceChild {
+function cityChild(cc: string, city: string, airports: Airport[], parent: string): PlaceChild {
   if (airports.length === 1) return { airport: airports[0] };
   const kids = [...airports].sort((a, b) => a.code.localeCompare(b.code)).map((airport) => ({ airport }));
-  return { place: node(`city:${prefix}-${city}`, 'city', city, parent, kids) };
-}
-
-function citiesOf(prefix: string, airports: Airport[], parent: string): PlaceChild[] {
-  return [...groupBy(airports, (a) => a.city ?? a.name)].map(([city, list]) => cityChild(prefix, city, list, parent));
+  return { place: node(`city:${cc}-${city}`, 'city', city, cc, parent, kids) };
 }
 
 /**
@@ -208,17 +143,24 @@ function citiesOf(prefix: string, airports: Airport[], parent: string): PlaceChi
 export function placeTree(airports: readonly Airport[], first = 'US'): PlaceNode[] {
   const countries = [...groupBy(airports, (a) => a.country ?? 'US')].map(([cc, list]) => {
     const key = `country:${cc}`;
-    const regions = REGION_NAMES[cc];
-    const children: PlaceChild[] = regions
-      ? [...groupBy(list, (a) => a.region ?? '')].map(([rc, inRegion]) => {
-          const rKey = `region:${cc}-${rc}`;
-          const cities = citiesOf(`${cc}-${rc}`, inRegion, rKey);
-          return { place: node(rKey, 'region', regions[rc] ?? rc, key, cities) };
-        })
-      : citiesOf(cc, list, key);
-    return node(key, 'country', countryName(cc), null, children);
+    // Same city name in two states (Portland, Oregon and Maine) stays two cities, told apart by the state.
+    const groups = [...groupBy(list, (a) => `${a.region ?? ''}|${a.city ?? a.name}`)];
+    const names = groupBy(groups, ([k]) => k.slice(k.indexOf('|') + 1));
+    const cities = groups.map(([k, inCity]) => {
+      const city = k.slice(k.indexOf('|') + 1);
+      const region = k.slice(0, k.indexOf('|'));
+      const twin = (names.get(city)?.length ?? 0) > 1 && region;
+      return cityChild(cc, twin ? `${city}, ${region}` : city, inCity, key);
+    });
+    return node(key, 'country', countryName(cc), cc, null, cities);
   });
   return countries.sort((a, b) => (a.key === `country:${first}` ? -1 : b.key === `country:${first}` ? 1 : byName(a, b)));
+}
+
+/** A country's flag from its ISO code ("US" to 🇺🇸), or null for a code that isn't two letters. */
+export function flagOf(cc: string): string | null {
+  if (!/^[A-Z]{2}$/.test(cc)) return null;
+  return String.fromCodePoint(...[...cc].map((ch) => 0x1f1e6 + ch.charCodeAt(0) - 65));
 }
 
 /** Every place in the tree, top down. */
@@ -236,11 +178,11 @@ export function placeRef(p: PlaceNode): PlaceRef {
   return { key: p.key, name: p.name, airports: p.airports };
 }
 
-/** Places whose name starts with what's typed ("spa", "tex", "new york"), countries first. */
+/** Places whose name starts with what's typed ("spa", "new york"), countries first. */
 export function matchPlaces(tree: readonly PlaceNode[], query: string): PlaceNode[] {
   const q = plainWords(query);
   if (!q) return [];
-  const rank: Record<PlaceKind, number> = { country: 0, region: 1, city: 2 };
+  const rank: Record<PlaceKind, number> = { country: 0, city: 1 };
   return allPlaces(tree)
     .filter((p) => startsAWord(p.name, q) || (p.kind === 'country' && p.key === `country:${q.toUpperCase()}`))
     .sort((a, b) => rank[a.kind] - rank[b.kind] || byName(a, b));
@@ -251,7 +193,7 @@ export function placeCodes(airports: readonly string[], max = 4): string {
   return airports.length <= max ? airports.join(', ') : `${airports.length} airports`;
 }
 
-/** The middle of some airports, plainly averaged (fine for any one country or state). */
+/** The middle of some airports, plainly averaged (fine for any one country or city). */
 function middle(codes: readonly string[]): [number, number] | null {
   const known = codes.map((c) => AIRPORTS[c]).filter(Boolean);
   if (!known.length) return null;

@@ -1,10 +1,10 @@
-/** Round 224: countries, states and cities in the airport picker, and where the globe rests for them. */
+/** Rounds 224 and 225: countries and cities in the airport picker (no states since 225), and where the globe rests. */
 import { AIRPORTS, type Airport } from '@/engine';
 import { previewLines, PREVIEW_MAX, type PreviewEnd } from '@/map/previewLines';
 
 import { searchAirports } from '../airports';
 import { otherEndExcludes, searchRequest } from '../areas';
-import { allPlaces, findPlace, matchPlaces, placeCodes, placeRef, placeTree, restBetween } from '../places';
+import { allPlaces, findPlace, flagOf, matchPlaces, placeCodes, placeRef, placeTree, restBetween } from '../places';
 
 const all = searchAirports(false);
 const tree = placeTree(all);
@@ -17,38 +17,48 @@ describe('place tree', () => {
     expect(tree[0].airports).toHaveLength(all.filter((a) => a.country === 'US').length);
   });
 
-  it('goes country, state, city, airport in the US, and country, city, airport elsewhere', () => {
-    const texas = findPlace(tree, 'region:US-TX')!;
-    expect(texas.name).toBe('Texas');
-    expect(names(texas.children)).toEqual(['AUS', 'Dallas', 'Houston']);
-    expect(names(findPlace(tree, 'city:US-TX-Dallas')!.children)).toEqual(['DAL', 'DFW']);
+  it('goes country, city, airport everywhere, with no states (round 225)', () => {
+    const us = findPlace(tree, 'country:US')!;
+    expect(us.children.every((k) => !('place' in k) || k.place.kind === 'city')).toBe(true);
+    expect(names(findPlace(tree, 'city:US-Dallas')!.children)).toEqual(['DAL', 'DFW']);
+    expect(findPlace(tree, 'city:US-Dallas')!.parent).toBe('country:US');
     expect(names(findPlace(tree, 'country:ES')!.children)).toEqual(['BCN', 'MAD']);
     expect(findPlace(tree, 'country:ES')!.airports).toEqual(['BCN', 'MAD']);
+    expect(allPlaces(tree).some((p) => p.key.startsWith('region:'))).toBe(false);
   });
 
-  it('skips a level with only one place in it, and a one-airport place is that airport', () => {
-    // Illinois is just Chicago, so it opens straight onto O'Hare and Midway.
-    const illinois = findPlace(tree, 'region:US-IL')!;
-    expect(names(illinois.children)).toEqual(['MDW', 'ORD']);
-    expect(findPlace(tree, 'city:US-IL-Chicago')).toBeNull();
-    // Arizona has one airport: a place row that picks PHX.
-    expect(findPlace(tree, 'region:US-AZ')!.airports).toEqual(['PHX']);
-    // Every place points back up to the one it's in.
+  it('a one-airport city is that airport, and every place points back up to its country', () => {
+    expect(findPlace(tree, 'city:US-Austin')).toBeNull();
+    expect(names(findPlace(tree, 'country:US')!.children)).toContain('AUS');
     for (const p of allPlaces(tree)) if (p.parent) expect(findPlace(tree, p.parent)).not.toBeNull();
+  });
+
+  it('keeps two cities with the same name apart by their state', () => {
+    const a = { code: 'PDX', name: 'Portland', city: 'Portland', region: 'OR', country: 'US', lon: -122.6, lat: 45.6 } as Airport;
+    const b = { code: 'PWM', name: 'Portland', city: 'Portland', region: 'ME', country: 'US', lon: -70.3, lat: 43.6 } as Airport;
+    const c = { code: 'XXA', name: 'Portland', city: 'Portland', region: 'OR', country: 'US', lon: -122.5, lat: 45.5 } as Airport;
+    const t = placeTree([a, b, c]);
+    expect(names(t[0].children)).toEqual(['PWM', 'Portland, OR']);
+  });
+
+  it('gives each country its flag', () => {
+    expect(flagOf('US')).toBe('\u{1F1FA}\u{1F1F8}');
+    expect(flagOf('ES')).toBe('\u{1F1EA}\u{1F1F8}');
+    expect(flagOf('usa')).toBeNull();
   });
 
   it('is built from the airports this end offers, so no place is empty', () => {
     const noDallas = placeTree(all.filter((a) => !otherEndExcludes('DAL').includes(a.code)));
-    expect(findPlace(noDallas, 'city:US-TX-Dallas')).toBeNull();
-    expect(findPlace(noDallas, 'region:US-TX')!.airports).toEqual(['AUS', 'HOU', 'IAH']);
+    expect(findPlace(noDallas, 'city:US-Dallas')).toBeNull();
     // With live schedules on, only the airports the live pull covers: no Spain at all.
     expect(placeTree(searchAirports(true)).map((p) => p.name)).toEqual(['United States']);
   });
 
   it('finds places by name as you type, countries first', () => {
     expect(matchPlaces(tree, 'spa').map((p) => p.name)).toEqual(['Spain']);
-    expect(matchPlaces(tree, 'new york').map((p) => p.key)).toEqual(['region:US-NY']);
-    expect(matchPlaces(tree, 'tex').map((p) => p.name)).toEqual(['Texas']);
+    expect(matchPlaces(tree, 'new york').map((p) => p.key)).toEqual(['city:US-New York']);
+    // No states any more (round 225).
+    expect(matchPlaces(tree, 'tex')).toEqual([]);
     expect(matchPlaces(tree, 'united').map((p) => p.name)).toEqual(['United Kingdom', 'United States']);
     expect(matchPlaces(tree, 'es').map((p) => p.name)).toEqual(['Spain']);
     expect(matchPlaces(tree, '')).toEqual([]);
@@ -75,8 +85,8 @@ describe('searching a place', () => {
   });
   it('leaves every airport in the place out of the other end', () => {
     expect(otherEndExcludes('BCN', spain).sort()).toEqual(['BCN', 'MAD']);
-    const texas = placeRef(findPlace(tree, 'region:US-TX')!);
-    expect(otherEndExcludes('AUS', texas).sort()).toEqual(['AUS', 'DAL', 'DFW', 'HOU', 'IAH']);
+    const dallas = placeRef(findPlace(tree, 'city:US-Dallas')!);
+    expect(otherEndExcludes('DAL', dallas).sort()).toEqual(['DAL', 'DFW']);
   });
 });
 

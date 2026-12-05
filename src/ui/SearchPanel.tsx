@@ -32,7 +32,7 @@ export interface SearchPanelProps {
   onDate: (date: string) => void;
   origin: string | null;
   destination: string | null;
-  /** A whole country, state or city picked as From or To (round 224): the card shows its name. */
+  /** A whole country or city picked as From or To (round 224): the card shows its name. */
   originGroup?: PlaceRef | null;
   destinationGroup?: PlaceRef | null;
   onPickOrigin: () => void;
