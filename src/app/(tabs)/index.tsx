@@ -53,7 +53,7 @@ import { useSheetContent } from '@/ui/useSheetContent';
 import { selectionTick } from '@/ui/haptics';
 import { TearAwayHost } from '@/ui/TearAway';
 import { JauntWordmark } from '@/brand/JauntWordmark';
-import { buildCode } from '@/buildInfo';
+import { versionLabel } from '@/buildInfo';
 
 /** Peek height above the home indicator. */
 const PEEK = 132;
@@ -576,9 +576,9 @@ export default function HomeScreen() {
         <View style={styles.topBar}>
           <View style={styles.brand}>
             <JauntWordmark height={28} ink={c.text} accent={c.accent} />
-            {/* Which build this is, so John and Jayden can tell they're on the same one (Dec 10). */}
-            <Text style={[styles.build, { color: c.muted }]} accessibilityLabel={`Build ${buildCode()}`}>
-              {buildCode()}
+            {/* Which update this is (v0.01 and up), so John and Jayden can tell they're on the same one (Dec 10). */}
+            <Text style={[styles.build, { color: c.muted }]} accessibilityLabel={`Version ${versionLabel()}`}>
+              {versionLabel()}
             </Text>
           </View>
           {/* Free and Pay as you go keep count of credits here; Premium doesn't (round 176). */}

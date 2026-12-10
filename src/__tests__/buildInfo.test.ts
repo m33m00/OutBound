@@ -1,12 +1,16 @@
-import { buildCode } from '@/buildInfo';
+import { versionLabel } from '@/buildInfo';
 
-describe('buildCode', () => {
-  it('shortens a published commit to 7 characters', () => {
-    expect(buildCode('a1b2c3d4e5f6a7b8c9d0')).toBe('a1b2c3d');
+describe('versionLabel', () => {
+  it('counts up as v0.01, v0.02 ... v0.10 ... v0.100', () => {
+    expect(versionLabel('1')).toBe('v0.01');
+    expect(versionLabel('2')).toBe('v0.02');
+    expect(versionLabel('10')).toBe('v0.10');
+    expect(versionLabel('100')).toBe('v0.100');
   });
 
-  it('says dev for a local run with no commit', () => {
-    expect(buildCode('')).toBe('dev');
-    expect(buildCode('  ')).toBe('dev');
+  it('says dev for a local run with no count', () => {
+    expect(versionLabel('')).toBe('dev');
+    expect(versionLabel('0')).toBe('dev');
+    expect(versionLabel('abc')).toBe('dev');
   });
 });
