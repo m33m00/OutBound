@@ -6,7 +6,7 @@
  * across the bigger side (one per city first, then as far apart as they go), each to the nearest airport on the
  * other side. It's a picture of where, not of real flights: those come with the search.
  */
-import { geoDistance } from 'd3-geo';
+import { geoDistance, geoInterpolate } from 'd3-geo';
 
 import type { LonLat } from './types';
 
@@ -102,4 +102,14 @@ function crossings(lines: readonly (readonly [LonLat, LonLat])[]): number {
     }
   }
   return n;
+}
+
+/**
+ * What the globe frames while a place is picked (round 226, John: "When I select the United States and Spain. It
+ * zooms into the ocean and doesn't show the lines until I zoom out"): every airport on both sides and the middle of
+ * each preview line, so both places and the whole of every line are in view.
+ */
+export function previewFrame(airports: readonly LonLat[], lines: readonly { from: LonLat; to: LonLat }[]): LonLat[] {
+  const mids = lines.map((l) => geoInterpolate([l.from[0], l.from[1]], [l.to[0], l.to[1]])(0.5) as unknown as LonLat);
+  return [...airports, ...lines.flatMap((l) => [l.from, l.to]), ...mids];
 }
