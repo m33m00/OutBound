@@ -295,22 +295,22 @@ A) Remove it  B) Keep it, applied to area airports  C) John specifies
 Recommendation: A, because the toggle already says "all airports".
 Answer: John (2026-10-21), option A. Remove the setting from Filters and Settings; per-area transfer minutes stay as internal data.
 
-### Q-053 Canceled tag color  (Open)
+### Q-053 Canceled tag color  (Answered 2026-12-09)
 Context: Q-050 said Canceled is "red, the existing most-severe delay color", but the most-severe delay color is magenta (Likely delays) and the only red in the app is the Full seat tier. The main session's earlier summary to John misstated the existing color. Backlog 21 shipped provisionally with a dedicated red.
 A) Magenta (likelyDelays token)
 B) Full-tier red (#d8474a / #ff6b6b family)
 C) Dedicated red token, as built: light #c8102e text-mark / #fde0e3 bg / #9e0d24 text; dark #ff4d5e / #3a1018 / #ffa3ad; plus xmark.circle icon
 Recommendation: C, because red reads as canceled at a glance, stays distinct from the Full seat tier and from magenta weather/FAA badges, and the icon keeps it from relying on color alone.
-Answer: (John)
+Answer: John (2026-12-09), "All your recommendations" = C. Keep the dedicated canceled red with the X.
 
-### Q-054 Schedule pulls: how often, and which airports  (Open)
+### Q-054 Schedule pulls: how often, and which airports  (Answered 2026-12-09)
 Context: Backlog 25 builds the schedule DB ("own schedule DB from daily AeroDataBox pulls (~30 airports)"). It is built and tested with hand-written samples; nothing calls AeroDataBox until the key is added and the daily job is switched on. Each airport-day costs 2 FIDS calls (AeroDataBox caps a call at 12 hours). Provisional build: the 12 airports already in the app's table; a daily run pulls today, tomorrow and day 7 (12 x 3 x 2 = 72 calls a day, about 2,200 a month); a one-time fill of days 0-7 is 192 calls. Units per call and the unit price are placeholders until the plan page is read at signup, so the monthly cost is not known yet. Flights to airports outside the table are dropped, because the app can't draw or search them.
 A) Keep as built: 12 airports, daily pull of days 0, 1 and 7
 B) Pull every day 0-7 daily (fresher, about 2.7x the calls)
 C) Grow to ~30 airports now (needs the extra airports' coordinates and time zones added to the app; about 2.5x the calls)
 Recommendation: A for the friends beta, then C once real usage shows in `api_usage` and the plan's price is known.
 Also open: real flights have no seat data yet (no reports or estimates exist), so every route shows Unknown until reports land. Sample seats are not mixed in, because they would be made up.
-Answer: (John)
+Answer: John (2026-12-09), "All your recommendations" = C if the AeroDataBox plan covers about 5,400 calls a month (add the 18 sample-only airports), otherwise A.
 
 ### Q-055 App icon  (Answered 2026-10-30)
 Context: The home-screen icon is still Expo's default blue "A" (design round 6 fixed the app name and splash: "OutBound" wordmark on the Ice Mix background). The icon is the app's face once it's on TestFlight, so it's a brand choice. No airline logos or trademarks either way.
@@ -360,13 +360,13 @@ C) Departure time (default), Earliest arrival and Most seats
 Recommendation: A for now, because Most seats means little on sample loads; add B with the schedule DB and reports.
 Default while open: no sort control (backlog 43 on hold).
 
-### Q-061 What counts as "already departed"  (Open 2026-10-30)
+### Q-061 What counts as "already departed"  (Answered 2026-12-09)
 Context: You said flights that already departed go at the top, grayed. Q-050 said never guess Departed from the schedule, so today a row grays only when live status says Departed or Arrived. Also, with departure order a busy day could fill the 10-route list with flights that already left.
 A) Gray and float only on live Departed/Arrived; keep at most 3 already-left routes when more than 10 match
 B) Also gray when the scheduled time has passed and there's no live status yet
 C) Hide routes that left more than an hour ago
 Recommendation: A, because a delayed flight past its scheduled time may still be at the gate, and you'd want to see it.
-Default while open: A.
+Answer: John (2026-12-09), "All your recommendations" = A.
 
 ### Q-062 Results feel small and the flow feels like something is missing  (Answered 2026-10-30)
 Context: John: the results list "feels so small and constricted" and the flow "doesn't feel right… like something is missing". Measured on a 6.1" iPhone: results open in the half-height sheet (~320pt). The header (Back, title, day stepper, count) takes ~170pt, so about one route row shows before scrolling; full height shows about four. Tapping a row only highlights it on the globe and opens the leave-by card inline; flight details hide behind small per-leg taps, so there's no clear "this is my flight" step. In departure order there's also no marker for "now".
@@ -406,12 +406,13 @@ C) Fold them into one "3 already left" row you can open
 Recommendation: B, because it keeps your order but starts you at flights you can still catch.
 Answer: John (2026-10-30), "Yes" = B.
 
-### Q-067 Which airline is "your airline"?  (Open)
+### Q-067 Which airline is "your airline"?  (Answered 2026-12-09)
 Context: The Feed shows asks about your airline's flights, and your answers count for that airline (DECISIONS: "feed shows only your airline"). There are no accounts yet, so round 31 assumes WN for the example requests. Nothing in the app names an airline.
 A) Ask once on first launch ("Which airline do you work for?"), changeable in Settings
 B) Wait for accounts (sign-up sets it); keep WN for the examples until then
 C) Let people follow more than one airline's asks (for example, a partner's)
 Recommendation: B, because accounts already have to know your airline to keep reports to the right people, and asking twice is extra work.
+Answer: John (2026-12-09), "All your recommendations" = B. The account sets it from the work email domain; WN for the examples until accounts are on.
 
 ### Q-068 Wording you decided that now reads differently from the rest  (Open: B only)
 Context: Round 36 made the app use one word per thing ("your", "request", "main home"). A few strings you decided earlier were left as they are.
