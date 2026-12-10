@@ -14,7 +14,7 @@ import { boardingLeadMin, driveQuery } from '@/search/leaveBy';
 import { chooseOrigin, restSpot, showLocationCard, type RestSpot } from '@/search/origin';
 import { legLookup, markCanceledLegs, requestableLegs, resultsBanner, rowStatus, statusLookups } from '@/search/statusTags';
 import { SAMPLE_TZ, SCHEDULE_SOURCE, useRouteSearch } from '@/search/useRouteSearch';
-import { minTapTarget, spacing, textStyles, useColors } from '@/theme';
+import { fonts, minTapTarget, spacing, textStyles, useColors } from '@/theme';
 import { openRequest, reopenOutcome, savedKey, savedRouteFrom, type SavedRoute } from '@/trips/savedRoutes';
 import { useSavedRoutes } from '@/trips/SavedRoutesProvider';
 import { previewLines } from '@/map/previewLines';
@@ -53,6 +53,7 @@ import { useSheetContent } from '@/ui/useSheetContent';
 import { selectionTick } from '@/ui/haptics';
 import { TearAwayHost } from '@/ui/TearAway';
 import { JauntWordmark } from '@/brand/JauntWordmark';
+import { buildCode } from '@/buildInfo';
 
 /** Peek height above the home indicator. */
 const PEEK = 132;
@@ -573,7 +574,13 @@ export default function HomeScreen() {
       {/* Saving a route tears a little ticket off into My Trips (round 125); the layer sits over it all. */}
       <TearAwayHost>
         <View style={styles.topBar}>
-          <JauntWordmark height={28} ink={c.text} accent={c.accent} />
+          <View style={styles.brand}>
+            <JauntWordmark height={28} ink={c.text} accent={c.accent} />
+            {/* Which build this is, so John and Jayden can tell they're on the same one (Dec 10). */}
+            <Text style={[styles.build, { color: c.muted }]} accessibilityLabel={`Build ${buildCode()}`}>
+              {buildCode()}
+            </Text>
+          </View>
           {/* Free and Pay as you go keep count of credits here; Premium doesn't (round 176). */}
           <CreditsChip onAnswerLoads={answerLoads} />
         </View>
@@ -855,6 +862,16 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: spacing.page,
     minHeight: minTapTarget,
+  },
+  brand: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 6,
+  },
+  build: {
+    fontFamily: fonts.monoMedium,
+    fontSize: 11,
+    lineHeight: 14,
   },
   body: {
     flex: 1,
