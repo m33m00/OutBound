@@ -267,3 +267,4 @@ Each item names its owner. One item per work session. spec-keeper runs a pre-fli
 | 261 | One plane and trail loader everywhere something loads (round 223) | Done |
 | 262 | From and To by country, state and city, with a gentle curved preview of the lines (round 224) | Done |
 | 263 | Map route lines gently curved everywhere; From and To pickers go country then city, no states, with flags and one page per country (round 225) | Done |
+| 264 | Build code (the commit's first 7 characters) beside the wordmark on Home and in Profile, so John and Jayden can tell they're on the same update (Dec 10) | Done |

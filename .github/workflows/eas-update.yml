@@ -76,6 +76,10 @@ jobs:
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           # Real airline logos (round 133). Without this secret the app shows its own tail marks.
           LOGO_DEV_KEY: ${{ secrets.LOGO_DEV_KEY }}
+          # The build code beside the wordmark on Home and in Profile (Dec 10), so John and Jayden can
+          # tell at a glance whether they're on the same update.
+          EXPO_PUBLIC_BUILD_COMMIT: ${{ github.sha }}
+          EXPO_PUBLIC_BUILD_BRANCH: ${{ github.ref_name }}
         run: |
           # Only a publishable key (pk_) goes into the app; a secret key (sk_) never does.
           case "$LOGO_DEV_KEY" in

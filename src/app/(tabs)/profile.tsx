@@ -18,7 +18,7 @@ import { Button } from '@/ui/Buttons';
 import { ListGroup, ListRow, SectionFooter } from '@/ui/ListGroup';
 import { useSharedLocation } from '@/ui/LocationProvider';
 import { pressStyle } from '@/ui/press';
-import { DESIGN_ROUND } from '@/buildInfo';
+import { BUILD_BRANCH, buildCode, DESIGN_ROUND } from '@/buildInfo';
 import { playSound, soundCheckText, useSoundState } from '@/ui/sounds';
 import { AppearanceChoice, ListControlRow, ListSwitchRow, Segments } from '@/ui/SettingsControls';
 import { TabScreen } from '@/ui/TabScreen';
@@ -227,6 +227,8 @@ export default function SettingsTab() {
         <ListRow icon="antenna.radiowaves.left.and.right" label="Radar" value="NOAA/NWS MRMS" />
         {version ? <ListRow icon="info.circle" label="Version" value={version} /> : null}
         <ListRow icon="info.circle" label="Design round" value={String(DESIGN_ROUND)} />
+        {/* The same code Home shows beside the wordmark, with the branch it was published from. */}
+        <ListRow icon="info.circle" label="Build" value={BUILD_BRANCH ? `${buildCode()} on ${BUILD_BRANCH}` : buildCode()} />
       </ListGroup>
       {/* Logo.dev's free plan asks for a visible link wherever its logos show (round 133). */}
       {logosOn() ? (
@@ -243,8 +245,7 @@ export default function SettingsTab() {
       ) : null}
       {/* Apple 5.2: airline names and logos only identify flights; say plainly whose they are. */}
       <SectionFooter>
-        Jaunt is independent and isn’t affiliated with or endorsed by any airline. Airline names and logos belong to their
-        owners.
+        Jaunt is independent and isn’t affiliated with or endorsed by any airline. Airline names and logos belong to their owners.
       </SectionFooter>
 
       {/* Clears homes too, so it asks first (what it should clear is Q-064). */}
