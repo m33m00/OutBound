@@ -5,8 +5,11 @@
  * options exist when we want to go to an international destination").
  *
  * The tree is built from whatever airports the picker offers, so it never shows an empty place: country, then
- * city, then airports. No states (round 225, John: "we don't need US states. Just country and city level").
- * A level with only one place in it is skipped, and a place with one airport is that airport.
+ * city, then airports. Round 225 dropped states ("we don't need US states. Just country and city level"); round
+ * 226 brings them back for the United States only (John: "when I click the United States I want the option to
+ * select it or expand further into states.. select a state or expand further into specific cities"), so the US
+ * goes country, state, city. A level with only one place in it is skipped, and a place with one airport is that
+ * airport.
  */
 import { geoInterpolate } from 'd3-geo';
 
@@ -14,12 +17,12 @@ import { AIRPORTS, type Airport, type PlaceRef } from '@/engine';
 
 import { plainWords, startsAWord } from './airports';
 
-export type PlaceKind = 'country' | 'city';
+export type PlaceKind = 'country' | 'state' | 'city';
 
 export interface PlaceNode {
   key: string;
   kind: PlaceKind;
-  /** "United States", "Dallas". */
+  /** "United States", "Texas", "Dallas". */
   name: string;
   /** The country it's in, as an ISO code ("US"): its flag. */
   country: string;
@@ -84,6 +87,64 @@ export const COUNTRY_NAMES: Readonly<Record<string, string>> = {
 };
 
 export const countryName = (code: string): string => COUNTRY_NAMES[code] ?? code;
+
+/** Countries that open onto states first (round 226: the United States only). */
+export const STATE_COUNTRIES: ReadonlySet<string> = new Set(['US']);
+
+/** US states by postal code (round 226). Anything missing shows its code. */
+export const US_STATES: Readonly<Record<string, string>> = {
+  AL: 'Alabama',
+  AK: 'Alaska',
+  AZ: 'Arizona',
+  AR: 'Arkansas',
+  CA: 'California',
+  CO: 'Colorado',
+  CT: 'Connecticut',
+  DE: 'Delaware',
+  DC: 'Washington, D.C.',
+  FL: 'Florida',
+  GA: 'Georgia',
+  HI: 'Hawaii',
+  ID: 'Idaho',
+  IL: 'Illinois',
+  IN: 'Indiana',
+  IA: 'Iowa',
+  KS: 'Kansas',
+  KY: 'Kentucky',
+  LA: 'Louisiana',
+  ME: 'Maine',
+  MD: 'Maryland',
+  MA: 'Massachusetts',
+  MI: 'Michigan',
+  MN: 'Minnesota',
+  MS: 'Mississippi',
+  MO: 'Missouri',
+  MT: 'Montana',
+  NE: 'Nebraska',
+  NV: 'Nevada',
+  NH: 'New Hampshire',
+  NJ: 'New Jersey',
+  NM: 'New Mexico',
+  NY: 'New York',
+  NC: 'North Carolina',
+  ND: 'North Dakota',
+  OH: 'Ohio',
+  OK: 'Oklahoma',
+  OR: 'Oregon',
+  PA: 'Pennsylvania',
+  RI: 'Rhode Island',
+  SC: 'South Carolina',
+  SD: 'South Dakota',
+  TN: 'Tennessee',
+  TX: 'Texas',
+  UT: 'Utah',
+  VT: 'Vermont',
+  VA: 'Virginia',
+  WA: 'Washington',
+  WV: 'West Virginia',
+  WI: 'Wisconsin',
+  WY: 'Wyoming',
+};
 
 const WITH_THE = new Set([
   'United States',
@@ -150,9 +211,30 @@ export function placeTree(airports: readonly Airport[], first = 'US'): PlaceNode
       const city = k.slice(k.indexOf('|') + 1);
       const region = k.slice(0, k.indexOf('|'));
       const twin = (names.get(city)?.length ?? 0) > 1 && region;
-      return cityChild(cc, twin ? `${city}, ${region}` : city, inCity, key);
+      return { region, child: cityChild(cc, twin ? `${city}, ${region}` : city, inCity, key) };
     });
-    return node(key, 'country', countryName(cc), cc, null, cities);
+    if (!STATE_COUNTRIES.has(cc))
+      return node(
+        key,
+        'country',
+        countryName(cc),
+        cc,
+        null,
+        cities.map((x) => x.child),
+      );
+    // The US opens onto its states, each onto its cities (round 226). A state is always a place, even with one
+    // airport, so the country's page lists only states.
+    const states = [...groupBy(cities, (x) => x.region || '?')].map(([st, inState]) => ({
+      place: node(
+        `state:${cc}-${st}`,
+        'state',
+        US_STATES[st] ?? st,
+        cc,
+        key,
+        inState.map((x) => x.child),
+      ),
+    }));
+    return node(key, 'country', countryName(cc), cc, null, states);
   });
   return countries.sort((a, b) => (a.key === `country:${first}` ? -1 : b.key === `country:${first}` ? 1 : byName(a, b)));
 }
@@ -178,13 +260,19 @@ export function placeRef(p: PlaceNode): PlaceRef {
   return { key: p.key, name: p.name, airports: p.airports };
 }
 
-/** Places whose name starts with what's typed ("spa", "new york"), countries first. */
+/** Places whose name starts with what's typed ("spa", "tex", "new york"), countries first, then states, then cities. */
 export function matchPlaces(tree: readonly PlaceNode[], query: string): PlaceNode[] {
   const q = plainWords(query);
   if (!q) return [];
-  const rank: Record<PlaceKind, number> = { country: 0, city: 1 };
+  const rank: Record<PlaceKind, number> = { country: 0, state: 1, city: 2 };
+  const code = q.toUpperCase();
   return allPlaces(tree)
-    .filter((p) => startsAWord(p.name, q) || (p.kind === 'country' && p.key === `country:${q.toUpperCase()}`))
+    .filter(
+      (p) =>
+        startsAWord(p.name, q) ||
+        (p.kind === 'country' && p.key === `country:${code}`) ||
+        (p.kind === 'state' && p.key === `state:${p.country}-${code}`),
+    )
     .sort((a, b) => rank[a.kind] - rank[b.kind] || byName(a, b));
 }
 

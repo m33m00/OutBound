@@ -98,11 +98,10 @@ describe('pickerSections (design round 3)', () => {
     expect(pickerSections('', { nearest: 'ZZZ' }).map((x) => x.title)).toEqual(['All airports']);
   });
 
-  // Round 214 (John, on the picker's unlabeled list): "Fix all of them".
-  it('puts your recent picks under their own heading, after your airports and without repeats', () => {
-    const s = pickerSections('', { nearest: 'DFW', recent: ['LAX', 'DFW', 'SEA'], exclude: ['SEA'] });
-    expect(s.map((x) => x.title)).toEqual(['Your airports', 'Recent', 'All airports']);
-    expect(s[1].data.map((d) => [d.airport.code, d.tag])).toEqual([['LAX', undefined]]);
+  // Round 226 (John): "can you remove the Recent options".
+  it('has no Recent section, just your airports then All airports', () => {
+    const s = pickerSections('', { nearest: 'DFW' });
+    expect(s.map((x) => x.title)).toEqual(['Your airports', 'All airports']);
   });
 });
 

@@ -22,3 +22,4 @@ export {
   type RouteLine,
   type SeatTier,
 } from './types';
+export { CountryPickerMap, type CountryPickerMapProps } from './CountryPickerMap';

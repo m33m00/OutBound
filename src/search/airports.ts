@@ -83,17 +83,15 @@ export interface PickerSection {
 
 /**
  * Airport picker sections (design round 3). With no query: "Your airports" (nearest first, then main home,
- * then other homes), then "Recent" (your last picks, round 214), then "All airports", always with its heading
- * so the list says what it is (round 214, John: "Fix all of them"). A typed query shows one plain list of
- * matches.
+ * then other homes), then "All airports", always with its heading so the list says what it is (round 214, John:
+ * "Fix all of them"). No Recent section since round 226 (John: "can you remove the Recent options"). A typed query
+ * shows one plain list of matches.
  */
 export function pickerSections(
   query: string,
   quick: {
     nearest?: string | null;
     homes?: readonly { code: string; main: boolean }[];
-    /** Your last picks, newest first (round 214). */
-    recent?: readonly string[];
     /** Codes left out everywhere: the other end's whole area (round 138, John: no Dallas to Dallas). */
     exclude?: readonly string[];
   } = {},
@@ -111,11 +109,5 @@ export function pickerSections(
   };
   add(mine, quick.nearest, 'Nearest');
   for (const h of quick.homes ?? []) add(mine, h.code, h.main ? 'Main home' : 'Home');
-  const recent: PickerItem[] = [];
-  for (const code of quick.recent ?? []) add(recent, code);
-  return [
-    ...(mine.length ? [{ title: 'Your airports', data: mine }] : []),
-    ...(recent.length ? [{ title: 'Recent', data: recent }] : []),
-    { title: 'All airports', data: matches },
-  ];
+  return [...(mine.length ? [{ title: 'Your airports', data: mine }] : []), { title: 'All airports', data: matches }];
 }

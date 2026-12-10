@@ -1,8 +1,9 @@
-/** Rounds 224 and 225: browse From and To by country and city (no states since 225), and pick a whole place. */
+/**
+ * Rounds 224 to 226: browse From and To by country and city, US states back in 226 (US only), and pick a whole
+ * place. Round 226 also took Recent out.
+ */
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
-
-import { resetRecentAirportsForTests, useRecentAirports } from '@/search/recentAirports';
 
 import { AirportPicker } from '../AirportPicker';
 
@@ -10,9 +11,8 @@ import { AirportPicker } from '../AirportPicker';
 
 const text = (n: { props: { children?: unknown } }) => [n.props.children].flat().join('');
 
-describe('AirportPicker places (rounds 224 and 225)', () => {
+describe('AirportPicker places (rounds 224 to 226)', () => {
   let r: ReactTestRenderer | undefined;
-  beforeEach(() => resetRecentAirportsForTests());
   afterEach(() => act(() => r?.unmount()));
 
   const byTest = (id: string) => r!.root.findAll((n) => n.props?.testID === id && n.props.onPress);
@@ -51,53 +51,78 @@ describe('AirportPicker places (rounds 224 and 225)', () => {
     expect(r!.root.findAll((n) => n.props?.testID === 'place-flag' && (n.type as unknown) === 'Text')).toHaveLength(6);
   });
 
-  it('opens a country onto its cities and airports on one page, with Anywhere at the top and a way back (round 225)', () => {
+  it('opens the United States onto Anywhere and its states, a state onto its cities (round 226)', () => {
     const { onPick, onPickGroup } = mount();
     press('place-row', 'United States');
     expect(headers()).toEqual(['To', 'UNITED STATES']);
     expect(labels('place-back')).toEqual(['Back to All airports']);
+    expect(labels('place-all')).toHaveLength(1);
+    expect(labels('place-all')[0]).toMatch(/^Anywhere in the United States, \d+ airports$/);
+    // Only states on the country's page: no cities or airports, and no flags.
+    expect(labels('airport-row')).toHaveLength(0);
+    const states = labels('place-row').map((l) => l.split(',')[0]);
+    expect(states).toContain('Texas');
+    expect(states).toEqual([...states].sort((a, b) => a.localeCompare(b)));
+    expect(r!.root.findAll((n) => n.props?.testID === 'place-flag' && (n.type as unknown) === 'Text')).toHaveLength(0);
+    // Texas opens onto Anywhere in Texas, then its cities, Dallas with its airports right under it.
+    press('place-row', 'Texas');
+    expect(headers()).toEqual(['To', 'TEXAS']);
+    expect(labels('place-back')).toEqual(['Back to United States']);
     const groups = labels('place-all');
-    expect(groups[0]).toMatch(/^Anywhere in the United States, \d+ airports$/);
-    // No states: Dallas sits right on the country's page, its airports under it.
+    expect(groups[0]).toMatch(/^Anywhere in Texas, /);
     expect(groups).toContain('All Dallas airports, DAL, DFW');
-    expect(groups.some((g) => g.startsWith('All of Texas') || g.startsWith('Texas'))).toBe(false);
     const codes = labels('airport-row').map((l) => l.slice(0, 3));
     expect(codes.indexOf('DFW')).toBe(codes.indexOf('DAL') + 1);
     expect(codes).toContain('AUS');
+    expect(codes).not.toContain('PHX');
     press('place-all', 'All Dallas airports');
     expect(onPickGroup).toHaveBeenCalledWith({ key: 'city:US-Dallas', name: 'Dallas', airports: ['DAL', 'DFW'] });
     expect(onPick).not.toHaveBeenCalled();
   });
 
-  it('an airport on a country page picks it, and is remembered like any airport', async () => {
-    let recent: readonly string[] = [];
-    function Peek() {
-      recent = useRecentAirports();
-      return null;
-    }
-    const onPick = jest.fn();
-    act(() => {
-      r = create(
-        <>
-          <AirportPicker visible title="To" onPick={onPick} onPickGroup={jest.fn()} onClose={jest.fn()} />
-          <Peek />
-        </>,
-      );
-    });
+  it('picks a whole state, and the way back climbs one level at a time', () => {
+    const { onPickGroup } = mount();
     press('place-row', 'United States');
-    await act(async () => {
-      byTest('airport-row')
-        .find((n) => (n.props.accessibilityLabel as string).startsWith('PHX'))!
-        .props.onPress();
-    });
-    expect(onPick).toHaveBeenCalledWith('PHX');
-    expect(recent[0]).toBe('PHX');
+    press('place-row', 'Texas');
+    press('place-all', 'Anywhere in Texas');
+    expect(onPickGroup).toHaveBeenCalledWith(expect.objectContaining({ key: 'state:US-TX', name: 'Texas' }));
+    expect(onPickGroup.mock.calls[0][0].airports).toEqual(expect.arrayContaining(['AUS', 'DAL', 'DFW']));
+    press('place-row', 'United States');
+    press('place-row', 'Texas');
+    press('place-back', 'Back to United States');
+    expect(headers()).toEqual(['To', 'UNITED STATES']);
+    press('place-back', 'Back to All airports');
+    expect(headers()).toEqual(['To', 'ALL AIRPORTS']);
+  });
+
+  it('an airport on a state page picks it, and a one-airport state picks its airport straight away', () => {
+    const { onPick } = mount();
+    press('place-row', 'United States');
+    expect(labels('place-row')).toContain('Arizona, PHX');
+    press('place-row', 'Arizona');
+    expect(onPick).toHaveBeenLastCalledWith('PHX');
+    press('place-row', 'United States');
+    press('place-row', 'Texas');
+    press('airport-row', 'AUS');
+    expect(onPick).toHaveBeenLastCalledWith('AUS');
+  });
+
+  it('other countries still open straight onto their cities', () => {
+    mount();
+    press('place-row', 'Japan');
+    expect(headers()).toEqual(['To', 'JAPAN']);
+    expect(labels('place-row')).toHaveLength(0);
+    // One city in Japan, so its airports sit right on the country's page.
+    expect(labels('place-all')).toEqual(['Anywhere in Japan, HND, NRT']);
+    expect(labels('airport-row').map((l) => l.slice(0, 3))).toEqual(['HND', 'NRT']);
   });
 
   it('finds places as you type, then the airports in them', () => {
     const { onPickGroup } = mount();
     const input = r!.root.find((n) => n.props.accessibilityLabel === 'Search airports' && n.props.onChangeText);
     expect(input.props.placeholder).toBe('Airport, city or country');
+    act(() => input.props.onChangeText('Texas'));
+    expect(labels('place-row')[0]).toMatch(/^Texas, \d+ airports$/);
     act(() => input.props.onChangeText('Spain'));
     expect(labels('place-row')).toEqual(['Spain, 2 airports']);
     expect(labels('airport-row').map((l) => l.slice(0, 3))).toEqual(['BCN', 'MAD']);
@@ -127,7 +152,7 @@ describe('AirportPicker places (rounds 224 and 225)', () => {
         />,
       ),
     );
-    expect(headers()).toEqual(['To', 'UNITED STATES']);
+    expect(headers()).toEqual(['To', 'TEXAS']);
     const dallas = byTest('place-all').find((n) => n.props.accessibilityLabel.startsWith('All Dallas'))!;
     expect(dallas.props.accessibilityState).toEqual({ selected: true });
     expect(byTest('place-all')[0].props.accessibilityState).toEqual({ selected: false });
