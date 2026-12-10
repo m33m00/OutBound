@@ -3,15 +3,12 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
 import { colors } from '@/theme';
 
-import { resetRecentAirportsForTests } from '@/search/recentAirports';
-
 import { AirportPicker } from '../AirportPicker';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 describe('AirportPicker (design round 3)', () => {
   let r: ReactTestRenderer | undefined;
-  beforeEach(() => resetRecentAirportsForTests());
   afterEach(() => act(() => r?.unmount()));
 
   const rows = () =>
@@ -65,7 +62,8 @@ describe('AirportPicker (design round 3)', () => {
     expect(flat(headers[0].props.style).textAlign).toBe('center');
   });
 
-  it('puts your last picks first, under Recent', async () => {
+  // Round 226 (John): "can you remove the Recent options". A pick no longer comes back under Recent.
+  it('shows no Recent section after a pick', async () => {
     act(() => {
       r = create(<AirportPicker visible title="To" onPick={jest.fn()} onClose={jest.fn()} />);
     });
@@ -78,9 +76,9 @@ describe('AirportPicker (design round 3)', () => {
         .props.onPress();
     });
     const labels = rows().map((n) => n.props.accessibilityLabel.slice(0, 3));
-    expect(labels[0]).toBe('LAX');
+    expect(labels[0]).toBe('ATL');
     const headers = r!.root.findAll((n) => n.props.accessibilityRole === 'header' && (n.type as unknown) === 'Text');
-    expect(headers.map((n) => [n.props.children].flat().join(''))).toEqual(['To', 'RECENT', 'ALL AIRPORTS']);
+    expect(headers.map((n) => [n.props.children].flat().join(''))).toEqual(['To', 'ALL AIRPORTS']);
   });
 
   it('finds airports by city too (round 163)', () => {

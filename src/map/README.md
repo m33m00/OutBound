@@ -28,6 +28,8 @@ The globe. Screens import only from `@/map` (`GlobeMap` and its types), never Sk
 - `preview.ts`: pure flight preview timeline, plane pose and run state machine.
 - `useFlightPreview.ts`: preview frame loop and React state.
 - `previewLayer.ts`: records the plane glyph once per accent; per frame only a transform changes (Reanimated shared value read by Skia, no React re-render).
+- `CountryPickerMap.tsx`: flat world map in the From and To pickers (round 226): tap a country to pick it, drag and pinch.
+- `countryPick.ts`: pure helpers for it (country shapes by ISO code, Natural Earth projection, view clamping, tap hit test).
 - `devSampleRoutes.ts`: hardcoded sample routes for previews (`<GlobeMap routes={devSampleRoutes} />`).
 
 ## Rendering

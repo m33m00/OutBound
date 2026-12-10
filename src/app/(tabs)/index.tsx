@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AIRPORTS, areaFor, localDate, toRouteLine, type Flight, type Itinerary, type PlaceRef } from '@/engine';
 import { flightLookupKey, sampleRouteImpacts, useDriveTime, useFlightStatuses, useRouteImpacts } from '@/live';
-import { GlobeMap, type LonLat, type MapAirport } from '@/map';
+import { GlobeMap, type CameraTarget, type LonLat, type MapAirport } from '@/map';
 import { nearestAirport } from '@/search/airports';
 import { otherEndExcludes, searchRequest, showGetHome } from '@/search/areas';
 import { restBetween } from '@/search/places';
@@ -17,7 +17,7 @@ import { SAMPLE_TZ, SCHEDULE_SOURCE, useRouteSearch } from '@/search/useRouteSea
 import { fonts, minTapTarget, spacing, textStyles, useColors } from '@/theme';
 import { openRequest, reopenOutcome, savedKey, savedRouteFrom, type SavedRoute } from '@/trips/savedRoutes';
 import { useSavedRoutes } from '@/trips/SavedRoutesProvider';
-import { previewLines } from '@/map/previewLines';
+import { previewFrame, previewLines } from '@/map/previewLines';
 import { AirportPicker } from '@/ui/AirportPicker';
 import { Appear } from '@/ui/Appear';
 import { useSettings } from '@/settings/SettingsProvider';
@@ -503,6 +503,14 @@ export default function HomeScreen() {
     const lines = previewLines(ends(originGroup?.airports ?? [origin]), ends(destGroup?.airports ?? [destination]));
     return lines.length ? { lines: lines.map((l) => ({ from: l.from.coord, to: l.to.coord })) } : null;
   }, [origin, destination, originGroup, destGroup]);
+  // A picked place frames both sides and every preview line (round 226: "United States and Spain" used to rest
+  // zoomed in on the ocean between them). Two single airports keep resting on From.
+  const previewFit = useMemo<CameraTarget | undefined>(() => {
+    if (!previewPair || !(originGroup || destGroup)) return undefined;
+    const codes = [...(originGroup?.airports ?? [origin]), ...(destGroup?.airports ?? [destination])];
+    const coords = codes.filter((c): c is string => !!c && !!AIRPORTS[c]).map((c) => mark(c).coord);
+    return { kind: 'fit', points: previewFrame(coords, previewPair.lines) };
+  }, [previewPair, originGroup, destGroup, origin, destination]);
   // Only while Search is the tab on screen, so back on another tab isn't taken here.
   useFocusEffect(
     useCallback(() => {
@@ -597,6 +605,8 @@ export default function HomeScreen() {
             selectedRouteId={selectedId}
             // Rests on your From airport (your location when it's on) and drifts back there after a spin.
             home={homeCenter}
+            // A picked place: fit both sides and the preview lines, until a route is opened (round 226).
+            cameraTarget={selectedId ? undefined : previewFit}
             // Before a search: a faint arc draws itself between From and To (John, 2026-11-01).
             preview={previewPair}
             // The home pin ripple, only on the search page while this tab is in view.

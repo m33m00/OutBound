@@ -1,4 +1,7 @@
-/** Rounds 224 and 225: countries and cities in the airport picker (no states since 225), and where the globe rests. */
+/**
+ * Rounds 224 to 226: countries and cities in the airport picker, US states back in 226 (the US only), and where
+ * the globe rests.
+ */
 import { AIRPORTS, type Airport } from '@/engine';
 import { previewLines, PREVIEW_MAX, type PreviewEnd } from '@/map/previewLines';
 
@@ -17,19 +20,33 @@ describe('place tree', () => {
     expect(tree[0].airports).toHaveLength(all.filter((a) => a.country === 'US').length);
   });
 
-  it('goes country, city, airport everywhere, with no states (round 225)', () => {
+  it('goes country, state, city in the US (round 226), and country, city everywhere else', () => {
     const us = findPlace(tree, 'country:US')!;
-    expect(us.children.every((k) => !('place' in k) || k.place.kind === 'city')).toBe(true);
+    expect(us.children.every((k) => 'place' in k && k.place.kind === 'state')).toBe(true);
+    const texas = findPlace(tree, 'state:US-TX')!;
+    expect(texas.name).toBe('Texas');
+    expect(texas.parent).toBe('country:US');
     expect(names(findPlace(tree, 'city:US-Dallas')!.children)).toEqual(['DAL', 'DFW']);
-    expect(findPlace(tree, 'city:US-Dallas')!.parent).toBe('country:US');
+    expect(findPlace(tree, 'city:US-Dallas')!.parent).toBe('state:US-TX');
     expect(names(findPlace(tree, 'country:ES')!.children)).toEqual(['BCN', 'MAD']);
     expect(findPlace(tree, 'country:ES')!.airports).toEqual(['BCN', 'MAD']);
-    expect(allPlaces(tree).some((p) => p.key.startsWith('region:'))).toBe(false);
+    // Canada keeps going straight to its cities: states are for the US only.
+    expect(
+      allPlaces(tree)
+        .filter((p) => p.kind === 'state')
+        .every((p) => p.country === 'US'),
+    ).toBe(true);
   });
 
-  it('a one-airport city is that airport, and every place points back up to its country', () => {
+  it('a state with one airport is still a state, holding just that airport', () => {
+    const arizona = findPlace(tree, 'state:US-AZ')!;
+    expect(arizona.airports).toEqual(['PHX']);
+    expect(names(arizona.children)).toEqual(['PHX']);
+  });
+
+  it('a one-airport city is that airport, and every place points back up', () => {
     expect(findPlace(tree, 'city:US-Austin')).toBeNull();
-    expect(names(findPlace(tree, 'country:US')!.children)).toContain('AUS');
+    expect(names(findPlace(tree, 'state:US-TX')!.children)).toContain('AUS');
     for (const p of allPlaces(tree)) if (p.parent) expect(findPlace(tree, p.parent)).not.toBeNull();
   });
 
@@ -38,7 +55,9 @@ describe('place tree', () => {
     const b = { code: 'PWM', name: 'Portland', city: 'Portland', region: 'ME', country: 'US', lon: -70.3, lat: 43.6 } as Airport;
     const c = { code: 'XXA', name: 'Portland', city: 'Portland', region: 'OR', country: 'US', lon: -122.5, lat: 45.5 } as Airport;
     const t = placeTree([a, b, c]);
-    expect(names(t[0].children)).toEqual(['PWM', 'Portland, OR']);
+    expect(names(t[0].children)).toEqual(['Maine', 'Oregon']);
+    expect(names(findPlace(t, 'state:US-OR')!.children)).toEqual(['PDX', 'XXA']);
+    expect(names(findPlace(t, 'state:US-ME')!.children)).toEqual(['PWM']);
   });
 
   it('gives each country its flag', () => {
@@ -54,11 +73,12 @@ describe('place tree', () => {
     expect(placeTree(searchAirports(true)).map((p) => p.name)).toEqual(['United States']);
   });
 
-  it('finds places by name as you type, countries first', () => {
+  it('finds places by name as you type, countries first, then states, then cities', () => {
     expect(matchPlaces(tree, 'spa').map((p) => p.name)).toEqual(['Spain']);
-    expect(matchPlaces(tree, 'new york').map((p) => p.key)).toEqual(['city:US-New York']);
-    // No states any more (round 225).
-    expect(matchPlaces(tree, 'tex')).toEqual([]);
+    // States again (round 226), by name or postal code.
+    expect(matchPlaces(tree, 'tex').map((p) => p.key)).toEqual(['state:US-TX']);
+    expect(matchPlaces(tree, 'tx').map((p) => p.key)).toEqual(['state:US-TX']);
+    expect(matchPlaces(tree, 'dallas').map((p) => p.key)).toEqual(['city:US-Dallas']);
     expect(matchPlaces(tree, 'united').map((p) => p.name)).toEqual(['United Kingdom', 'United States']);
     expect(matchPlaces(tree, 'es').map((p) => p.name)).toEqual(['Spain']);
     expect(matchPlaces(tree, '')).toEqual([]);
