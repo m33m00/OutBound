@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { placeLabel, type Airport, type PlaceRef } from '@/engine';
 import { matchAirports, pickerSections, SEARCH_AIRPORTS } from '@/search/airports';
-import { findPlace, flagOf, inPlace, matchPlaces, placeCodes, placeRef, placeTree, type PlaceNode } from '@/search/places';
+import { findPlace, flagOf, matchPlaces, placeCodes, placeRef, placeTree, type PlaceNode } from '@/search/places';
 import { fonts, minTapTarget, radius, spacing, textStyles, useColors } from '@/theme';
 
 import { AirportSummarySheet } from './AirportSummary';
@@ -53,8 +53,12 @@ interface Section {
 
 const airportCount = (n: number) => `${n} airport${n === 1 ? '' : 's'}`;
 
-/** What a whole-place row says: "Anywhere in the United States", "Anywhere in Texas", "All Dallas airports". */
-const groupTitle = (p: PlaceNode) => (p.kind === 'city' ? `All ${p.name} airports` : `Anywhere in ${inPlace(p.name)}`);
+/**
+ * What a whole-place row says: the country or state's own name ("United States" with its flag, "Texas"), or "All
+ * Dallas airports" for a city. Round 226, John: "Don't put "Anywhere in 'Country'" it should be "Country Name" and
+ * the flag symbol".
+ */
+const groupTitle = (p: PlaceNode) => (p.kind === 'city' ? `All ${p.name} airports` : p.name);
 
 /** Whether a place opens onto states (the US, round 226) or cities. */
 const hasStates = (p: PlaceNode) => p.children.some((ch) => 'place' in ch && ch.place.kind === 'state');
@@ -295,8 +299,8 @@ export function AirportPicker({
     );
   };
 
-  // A whole place to pick: "Anywhere in Spain" or "All Dallas airports" (round 225), a pin where an airport has
-  // its code and the codes under it, checked when it's the pick.
+  // A whole place to pick: the country with its flag ("🇪🇸 Spain"), a state with a pin ("Texas"), or "All Dallas
+  // airports" (rounds 225 and 226), the codes under it, checked when it's the pick.
   const renderGroup = (place: PlaceNode, index: number) => {
     const on = place.key === currentGroup;
     const titleText = groupTitle(place);
@@ -307,11 +311,18 @@ export function AirportPicker({
         accessibilityRole="button"
         accessibilityState={{ selected: on }}
         accessibilityLabel={`${titleText}, ${sub}`}
+        accessibilityHint={place.kind === 'city' ? undefined : 'Picks every airport in it'}
         testID="place-all"
         style={({ pressed }) => [styles.item, pressed && { backgroundColor: c.surface2 }]}>
         {index === 0 ? null : <View style={[styles.sep, { backgroundColor: c.line }]} />}
         <View style={styles.codeSlot}>
-          <Icon name="mappin.and.ellipse" size={18} tintColor={c.accent} fallback={null} />
+          {place.kind === 'country' && flagOf(place.country) ? (
+            <Text style={styles.flag} maxFontSizeMultiplier={1.4} testID="place-all-flag">
+              {flagOf(place.country)}
+            </Text>
+          ) : (
+            <Icon name="mappin.and.ellipse" size={18} tintColor={c.accent} fallback={null} />
+          )}
         </View>
         <View style={styles.name}>
           <Text style={[textStyles.bodyStrong, { color: c.text }]} numberOfLines={1}>
@@ -435,7 +446,7 @@ export function AirportPicker({
           )}
           <Button
             label={lone ? `Choose ${lone}` : `Choose ${place.name}`}
-            accessibilityLabel={lone ? `Choose ${lone}, ${place.name}` : `Choose anywhere in ${inPlace(place.name)}`}
+            accessibilityLabel={lone ? `Choose ${lone}, ${place.name}` : `Choose ${place.name}`}
             onPress={() => {
               if (lone) pick(lone);
               else pickGroup(place);

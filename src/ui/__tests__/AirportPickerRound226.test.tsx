@@ -54,7 +54,7 @@ describe('AirportPicker map (round 226)', () => {
     act(() => map().props.onTap('ES'));
     expect(map().props.picked).toBe('ES');
     expect(headers()).toContain('Spain');
-    act(() => button('Choose anywhere in Spain').props.onPress());
+    act(() => button('Choose Spain').props.onPress());
     expect(onPickGroup).toHaveBeenCalledWith({ key: 'country:ES', name: 'Spain', airports: ['BCN', 'MAD'] });
   });
 

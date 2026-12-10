@@ -57,19 +57,23 @@ describe('AirportPicker places (rounds 224 to 226)', () => {
     expect(headers()).toEqual(['To', 'UNITED STATES']);
     expect(labels('place-back')).toEqual(['Back to All airports']);
     expect(labels('place-all')).toHaveLength(1);
-    expect(labels('place-all')[0]).toMatch(/^Anywhere in the United States, \d+ airports$/);
+    // The whole country is its own name and flag (round 226, John: "Don't put "Anywhere in 'Country'"").
+    expect(labels('place-all')[0]).toMatch(/^United States, \d+ airports$/);
+    expect(r!.root.findAll((n) => n.props?.testID === 'place-all-flag' && (n.type as unknown) === 'Text').map(text)).toEqual([
+      '\u{1F1FA}\u{1F1F8}',
+    ]);
     // Only states on the country's page: no cities or airports, and no flags.
     expect(labels('airport-row')).toHaveLength(0);
     const states = labels('place-row').map((l) => l.split(',')[0]);
     expect(states).toContain('Texas');
     expect(states).toEqual([...states].sort((a, b) => a.localeCompare(b)));
     expect(r!.root.findAll((n) => n.props?.testID === 'place-flag' && (n.type as unknown) === 'Text')).toHaveLength(0);
-    // Texas opens onto Anywhere in Texas, then its cities, Dallas with its airports right under it.
+    // Texas opens onto Texas (the whole state), then its cities, Dallas with its airports right under it.
     press('place-row', 'Texas');
     expect(headers()).toEqual(['To', 'TEXAS']);
     expect(labels('place-back')).toEqual(['Back to United States']);
     const groups = labels('place-all');
-    expect(groups[0]).toMatch(/^Anywhere in Texas, /);
+    expect(groups[0]).toMatch(/^Texas, /);
     expect(groups).toContain('All Dallas airports, DAL, DFW');
     const codes = labels('airport-row').map((l) => l.slice(0, 3));
     expect(codes.indexOf('DFW')).toBe(codes.indexOf('DAL') + 1);
@@ -84,7 +88,7 @@ describe('AirportPicker places (rounds 224 to 226)', () => {
     const { onPickGroup } = mount();
     press('place-row', 'United States');
     press('place-row', 'Texas');
-    press('place-all', 'Anywhere in Texas');
+    press('place-all', 'Texas');
     expect(onPickGroup).toHaveBeenCalledWith(expect.objectContaining({ key: 'state:US-TX', name: 'Texas' }));
     expect(onPickGroup.mock.calls[0][0].airports).toEqual(expect.arrayContaining(['AUS', 'DAL', 'DFW']));
     press('place-row', 'United States');
@@ -113,7 +117,7 @@ describe('AirportPicker places (rounds 224 to 226)', () => {
     expect(headers()).toEqual(['To', 'JAPAN']);
     expect(labels('place-row')).toHaveLength(0);
     // One city in Japan, so its airports sit right on the country's page.
-    expect(labels('place-all')).toEqual(['Anywhere in Japan, HND, NRT']);
+    expect(labels('place-all')).toEqual(['Japan, HND, NRT']);
     expect(labels('airport-row').map((l) => l.slice(0, 3))).toEqual(['HND', 'NRT']);
   });
 
@@ -130,7 +134,7 @@ describe('AirportPicker places (rounds 224 to 226)', () => {
     expect(input.props.returnKeyType).toBe('go');
     press('place-row', 'Spain');
     expect(headers()).toEqual(['To', 'SPAIN']);
-    press('place-all', 'Anywhere in Spain');
+    press('place-all', 'Spain');
     expect(onPickGroup).toHaveBeenCalledWith(expect.objectContaining({ key: 'country:ES', name: 'Spain' }));
   });
 
