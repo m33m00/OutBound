@@ -66,6 +66,11 @@ export interface FlightDataProvider {
   getSeatReports(flightId: string): Promise<SeatReport[]>;
   /** Airport table (codes, coordinates, time zones). */
   getAirport(code: string): Airport | undefined;
+  /**
+   * Optional: every destination flown nonstop from each airport on any day. With it, search skips
+   * connections that can't reach the destination in the stops left (same results, far less work on a big network).
+   */
+  routeMap?(): ReadonlyMap<string, readonly string[]>;
 }
 
 /** Seat picture for one leg after picking the best source. */

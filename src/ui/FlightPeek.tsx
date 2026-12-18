@@ -3,7 +3,7 @@ import { Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'r
 
 import { fonts, radius, textStyles, useColors } from '@/theme';
 
-import { AIRLINE_MARKS, AirlineMark, airlineName } from './AirlinePill';
+import { AirlineMark, airlineMark, airlineName } from './AirlinePill';
 import { selectionTick } from './haptics';
 import { useReducedMotion } from './useReducedMotion';
 
@@ -44,7 +44,7 @@ export function FlightPeek({
   // invisible until then so it never flashes in the wrong place.
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
-  const known = !!AIRLINE_MARKS[airline];
+  const known = !!airlineMark(airline);
   const show = () => {
     selectionTick();
     setAt(null);

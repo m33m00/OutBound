@@ -16,11 +16,15 @@ export {
 export { createMemoryProvider } from './memoryProvider';
 export { aircraftLabel, sampleAircraft } from './aircraft';
 export { createSampleProvider } from './sample/sampleProvider';
+export { NETWORK_AIRLINES, NETWORK_WEEK } from './network/network';
+export { createNetworkProvider } from './network/networkProvider';
 export {
   DEFAULT_SEARCH_OPTIONS,
   KEEP_LEFT,
   MAX_DAYS_OUT,
+  ENOUGH_ROUTES,
   compareItineraries,
+  legsToDestination,
   pickResults,
   searchItineraries,
   searchRoutes,
