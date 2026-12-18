@@ -33,6 +33,60 @@ export const DEFAULT_SEARCH_OPTIONS: Omit<SearchOptions, 'now'> = {
 export const MAX_DAYS_OUT = 7;
 
 /**
+ * Big-network limits (2026-12-18, the one-week flight network). Once this many routes are found, search
+ * stops looking for routes with more stops. Provisional, not John-decided.
+ */
+export const ENOUGH_ROUTES = 30;
+/** Safety cap on connection checks for one search, so a phone never stalls on a huge market. */
+export const WORK_BUDGET = 400_000;
+
+/** Index of the first flight leaving at or after `utc` in a list sorted by departure. */
+function firstAtOrAfter(list: readonly Flight[], utc: number): number {
+  let lo = 0;
+  let hi = list.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (list[mid].departUtc < utc) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/**
+ * Fewest legs from each airport to any destination over `routes` (origin -> nonstop destinations), up to
+ * `maxLegs`. Airports that can't make it within that are left out.
+ */
+export function legsToDestination(
+  routes: ReadonlyMap<string, readonly string[]>,
+  destinations: Iterable<string>,
+  maxLegs: number,
+): Map<string, number> {
+  const into = new Map<string, string[]>();
+  for (const [from, tos] of routes) {
+    for (const to of tos) {
+      const list = into.get(to);
+      if (list) list.push(from);
+      else into.set(to, [from]);
+    }
+  }
+  const dist = new Map<string, number>();
+  let frontier = [...destinations];
+  for (const d of frontier) dist.set(d, 0);
+  for (let legs = 1; legs <= maxLegs && frontier.length; legs++) {
+    const next: string[] = [];
+    for (const code of frontier) {
+      for (const from of into.get(code) ?? []) {
+        if (dist.has(from)) continue;
+        dist.set(from, legs);
+        next.push(from);
+      }
+    }
+    frontier = next;
+  }
+  return dist;
+}
+
+/**
  * Default sort (John, 2026-10-30): departure time, earliest first. Ties go to
  * the earlier arrival, then fewer stops, then best availability (route tier,
  * Q-013), then id so the order is stable. Full routes are not demoted.
@@ -163,50 +217,71 @@ async function findAll(
     ].flatMap((code) => endAirports(code, true).map(([c]) => c)),
   );
 
-  // One fetch per airport, wide enough for the date plus a full-length trip.
+  // One fetch per airport, wide enough for the date plus a full-length trip. Kept in departure order so a
+  // connection only looks at flights inside its layover window.
   const windowStart = zonedToUtc(addDays(request.date, -1), '00:00', originAirport.tz);
   const windowEnd = zonedToUtc(addDays(request.date, 3), '00:00', originAirport.tz);
   const departures = new Map<string, Promise<Flight[]>>();
   const departuresFrom = (code: string) => {
     let p = departures.get(code);
     if (!p) {
-      p = provider.getDepartures(code, windowStart, windowEnd);
+      p = provider
+        .getDepartures(code, windowStart, windowEnd)
+        .then((list) => [...list].sort((a, b) => a.departUtc - b.departUtc));
       departures.set(code, p);
     }
     return p;
   };
 
-  const found: Flight[][] = [];
+  // Legs still needed from each airport to reach the destination, when the provider knows its routes
+  // (the full network): a connection that can't get there in the stops left is never followed.
+  const maxLegs = opt.maxStops + 1;
+  const legsToGo = provider.routeMap ? legsToDestination(provider.routeMap(), destinations.keys(), maxLegs) : null;
+  const canReach = (code: string, legsLeft: number) => !legsToGo || (legsToGo.get(code) ?? Infinity) <= legsLeft;
+  const minConnectAny = Math.min(opt.minConnectSameAirlineMin, opt.minConnectSwitchMin);
 
-  async function extend(path: Flight[], visited: Set<string>): Promise<void> {
+  const found: Flight[][] = [];
+  let work = 0;
+
+  async function extend(path: Flight[], visited: Set<string>, legs: number): Promise<void> {
     const last = path[path.length - 1];
     if (destinations.has(last.to)) {
-      found.push(path);
+      if (path.length === legs) found.push(path);
       return;
     }
-    if (path.length > opt.maxStops) return;
-    for (const next of await departuresFrom(last.to)) {
+    if (path.length >= legs) return;
+    const list = await departuresFrom(last.to);
+    for (let i = firstAtOrAfter(list, last.arriveUtc + minConnectAny * MIN); i < list.length; i++) {
+      const next = list[i];
       const layover = (next.departUtc - last.arriveUtc) / MIN;
+      if (layover > opt.maxLayoverMin) break;
+      if (++work > WORK_BUDGET) return;
       const minConnect = next.airline === last.airline ? opt.minConnectSameAirlineMin : opt.minConnectSwitchMin;
-      if (layover < minConnect || layover > opt.maxLayoverMin) continue;
+      if (layover < minConnect) continue;
       if (visited.has(next.to)) continue;
       if (avoid.has(next.to) || !airlineOk(next)) continue;
       if (ends.has(next.to) && !destinations.has(next.to)) continue;
       if ((next.arriveUtc - path[0].departUtc) / MIN > opt.maxTripMin) continue;
-      await extend([...path, next], new Set(visited).add(next.to));
+      if (!canReach(next.to, legs - path.length - 1)) continue;
+      await extend([...path, next], new Set(visited).add(next.to), legs);
     }
   }
 
-  for (const code of origins.keys()) {
-    const airport = provider.getAirport(code);
-    if (!airport) continue;
-    for (const f of await departuresFrom(code)) {
-      if (localDate(f.departUtc, airport.tz) !== request.date) continue;
-      if (!leavesInTimes(f.departUtc, airport.tz, opt.departTimes)) continue;
-      if (avoid.has(f.to) || !airlineOk(f)) continue;
-      if (f.to === code || (ends.has(f.to) && !destinations.has(f.to))) continue;
-      if ((f.arriveUtc - f.departUtc) / MIN > opt.maxTripMin) continue;
-      await extend([f], new Set([code, f.to]));
+  // Fewest stops first. On a big network a market can have thousands of 2 and 3 stop routes; once
+  // ENOUGH_ROUTES are found, routes with more stops aren't looked for (only 10 show).
+  for (let legs = 1; legs <= maxLegs && found.length < ENOUGH_ROUTES && work <= WORK_BUDGET; legs++) {
+    for (const code of origins.keys()) {
+      const airport = provider.getAirport(code);
+      if (!airport) continue;
+      for (const f of await departuresFrom(code)) {
+        if (localDate(f.departUtc, airport.tz) !== request.date) continue;
+        if (!leavesInTimes(f.departUtc, airport.tz, opt.departTimes)) continue;
+        if (avoid.has(f.to) || !airlineOk(f)) continue;
+        if (f.to === code || (ends.has(f.to) && !destinations.has(f.to))) continue;
+        if ((f.arriveUtc - f.departUtc) / MIN > opt.maxTripMin) continue;
+        if (!canReach(f.to, legs - 1)) continue;
+        await extend([f], new Set([code, f.to]), legs);
+      }
     }
   }
 

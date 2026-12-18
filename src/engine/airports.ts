@@ -1,10 +1,11 @@
+import { NETWORK_AIRPORTS } from './network/network';
 import type { Airport } from './types';
 
 /**
- * Sample airport table (30 airports since round 224). The real list arrives with the
- * schedule DB. Coordinates are airport reference points, rounded.
+ * Hand-written airport table (30 airports since round 224), with the names John picked. Coordinates are
+ * airport reference points, rounded.
  */
-export const AIRPORTS: Record<string, Airport> = Object.fromEntries(
+const CURATED_AIRPORTS: Record<string, Airport> = Object.fromEntries(
   (
     [
       ['ATL', 'Atlanta', -84.4277, 33.6407, 'America/New_York', 'Atlanta', 'GA', 'US', 'Hartsfield-Jackson'],
@@ -67,10 +68,17 @@ export const AIRPORTS: Record<string, Airport> = Object.fromEntries(
 );
 
 /**
- * The round 224 airports are sample data only: the daily live schedule pull (scheduleConfig.ts) costs money per
- * airport and still covers just the first twelve, so with live schedules on the picker hides these.
+ * Every airport the app knows: the one-week flight network's (2026-12-18, src/engine/network) plus the
+ * hand-written ones above, which keep their own names where both have an airport.
+ */
+export const AIRPORTS: Record<string, Airport> = { ...NETWORK_AIRPORTS, ...CURATED_AIRPORTS };
+
+/**
+ * The round 224 airports and the flight network's are not in the live schedule pull: it (scheduleConfig.ts)
+ * costs money per airport and still covers just the first twelve, so with live schedules on the picker hides these.
  */
 export const SAMPLE_ONLY_AIRPORTS: ReadonlySet<string> = new Set([
+  ...Object.keys(NETWORK_AIRPORTS).filter((code) => !(code in CURATED_AIRPORTS)),
   'AUS',
   'IAH',
   'HOU',

@@ -15,6 +15,16 @@ function hash(s: string): number {
 
 const SOURCES: readonly (SeatSource | null)[] = ['reported', 'estimate', 'estimate', 'typical', null];
 
+/** SAMPLE DATA: a made-up seat reading for a flight id, stable per id; null for about one in five flights. */
+export function sampleSeatReport(id: string, now: number): SeatReport | null {
+  const h = hash(id);
+  const source = SOURCES[h % SOURCES.length];
+  if (!source) return null;
+  const openSeats = (h >>> 3) % 70;
+  const listed = (h >>> 9) % 20;
+  return { source, openSeats, listed, asOf: now - ((h >>> 13) % 180) * 60_000 };
+}
+
 /**
  * SAMPLE DATA provider: the daily sample schedule repeated for `days` local
  * dates from `startDate`, with made-up seat readings (all four sources).
@@ -38,13 +48,8 @@ export function createSampleProvider(startDate: string, days = 8, now = Date.now
         arriveUtc: departUtc + blockMin * 60_000,
         ...(aircraft ? { aircraft } : {}),
       });
-      const h = hash(id);
-      const source = SOURCES[h % SOURCES.length];
-      if (source) {
-        const openSeats = (h >>> 3) % 70;
-        const listed = (h >>> 9) % 20;
-        seats[id] = [{ source, openSeats, listed, asOf: now - ((h >>> 13) % 180) * 60_000 }];
-      }
+      const report = sampleSeatReport(id, now);
+      if (report) seats[id] = [report];
     }
   }
   return createMemoryProvider(flights, seats);

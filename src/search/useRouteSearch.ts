@@ -1,8 +1,10 @@
 import { useCallback, useRef, useState } from 'react';
 
 import {
+  createNetworkProvider,
   createSampleProvider,
   localDate,
+  NETWORK_AIRLINES,
   searchRoutes,
   type FlightDataProvider,
   type Itinerary,
@@ -47,9 +49,15 @@ export const LOOSE_FILTERS: SearchFilters = {
 
 let sample: FlightDataProvider | undefined;
 
-/** Sample data until the schedule DB exists. Covers today through +7 days. */
+/**
+ * The one-week flight network (2026-12-18), repeated every week, with sample seats, until the schedule DB
+ * exists. The old made-up sample schedule (today through +7 days) is the fallback when the network is empty,
+ * as it is in tests.
+ */
 export function sampleProvider(): FlightDataProvider {
-  if (!sample) sample = createSampleProvider(localDate(Date.now(), SAMPLE_TZ));
+  if (!sample) {
+    sample = NETWORK_AIRLINES.length ? createNetworkProvider() : createSampleProvider(localDate(Date.now(), SAMPLE_TZ));
+  }
   return sample;
 }
 
